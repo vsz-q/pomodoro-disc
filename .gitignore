@@ -5,5 +5,6 @@ pomodoro/build/
 # 编译产物与安装包放在 GitHub Releases，不进源码仓库
 pomodoro_final/
 pomodoro_final_v11/
+pomodoro_final_v12/
 *.zip
 *.miora
