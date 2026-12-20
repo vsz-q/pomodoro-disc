@@ -36,7 +36,7 @@ jobs:
               printf "deb [trusted=yes] http://archive.debian.org/debian buster main\n" > /etc/apt/sources.list
               printf "Acquire::Check-Valid-Until \"false\";\n" > /etc/apt/apt.conf.d/99no-check
               apt-get update
-              apt-get install -y make
+              apt-get install -y make libisl19 libmpc3 libmpfr6 libgmp10
               make -C sdk/examples/pomodoro clean package
             ' 2>&1 | tee /tmp/pomodoro-build.log || {
               echo "===== ERROR LINES ====="
