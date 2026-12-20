@@ -134,10 +134,7 @@ int pomodoro_audio_chime(void)
         written_frames += (unsigned int)written;
     }
 
-    if (result == 0 && pcm_drain(pcm) < 0) {
-        fprintf(stderr, "PCM drain: %s\n", pcm_get_error(pcm));
-        result = -1;
-    }
+    /* SDK 自带 tinyalsa 1.1.1 没有 pcm_drain，写完直接 stop 即可。 */
     if (pcm_stop(pcm) < 0)
         result = -1;
 
