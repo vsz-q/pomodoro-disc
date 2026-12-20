@@ -72,7 +72,6 @@ static lv_obj_t *start_btn_label;
 static lv_obj_t *mode_btn_label;
 static lv_obj_t *toast_label;
 static lv_obj_t *main_panel;
-static lv_obj_t *settings_panel;
 static lv_obj_t *more_panel;
 static lv_obj_t *dur_labels[3];
 static lv_font_t *zh_font;
