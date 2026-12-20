@@ -73,6 +73,14 @@ static lv_obj_t *progress_bar;
 static lv_obj_t *start_btn_label;
 static lv_obj_t *mode_btn_label;
 static lv_obj_t *toast_label;
+static lv_obj_t *main_panel;
+static lv_obj_t *settings_panel;
+static lv_obj_t *dur_labels[3];
+static lv_font_t *zh_font;
+static lv_font_t *zh_font_big;
+static bool show_settings;
+
+#define ZH_FONT_PATH "/usr/project/config/fonts/SourceHanSans-Regular.ttc"
 
 static uint32_t monotonic_ms(void)
 {
@@ -99,14 +107,20 @@ static const char *mode_name(timer_mode mode)
 {
     switch (mode) {
     case MODE_FOCUS:
-        return "FOCUS";
+        return zh_font ? "专注" : "FOCUS";
     case MODE_SHORT:
-        return "SHORT BREAK";
+        return zh_font ? "短休息" : "SHORT BREAK";
     case MODE_LONG:
-        return "LONG BREAK";
+        return zh_font ? "长休息" : "LONG BREAK";
     default:
-        return "FOCUS";
+        return zh_font ? "专注" : "FOCUS";
     }
+}
+
+static void apply_font(lv_obj_t *obj, bool big)
+{
+    if (zh_font)
+        lv_obj_set_style_text_font(obj, big ? zh_font_big : zh_font, 0);
 }
 
 static void show_toast(const char *text)
@@ -125,11 +139,14 @@ static void update_ui(void)
     lv_label_set_text_fmt(time_label, "%02u:%02u", app.remaining / 60U,
                           app.remaining % 60U);
     lv_label_set_text(mode_label, mode_name(app.mode));
-    lv_label_set_text_fmt(round_label, "Completed %u", app.rounds);
+    lv_label_set_text_fmt(round_label, zh_font ? "已完成 %u 轮" : "Completed %u",
+                          app.rounds);
     lv_bar_set_range(progress_bar, 0, (int32_t)total);
-    lv_bar_set_value(progress_bar, (int32_t)app.remaining, LV_ANIM_OFF);
+    lv_bar_set_value(progress_bar, (int32_t)(total - app.remaining), LV_ANIM_OFF);
     lv_label_set_text(start_btn_label,
-                      app.state == STATE_RUNNING ? "PAUSE" : "START");
+                      app.state == STATE_RUNNING
+                          ? (zh_font ? "暂停" : "PAUSE")
+                          : (zh_font ? "开始" : "START"));
     lv_label_set_text(mode_btn_label, mode_name(app.mode));
 }
 
@@ -144,20 +161,20 @@ static void set_mode(timer_mode mode)
 static void complete_timer(void)
 {
     if (app.audio_ready && pomodoro_audio_chime() != 0)
-        show_toast("Audio error");
+        show_toast(zh_font ? "音频错误" : "Audio error");
 
     if (app.mode == MODE_FOCUS) {
         ++app.rounds;
         if (app.rounds % LONG_BREAK_EVERY == 0U) {
             set_mode(MODE_LONG);
-            show_toast("LONG BREAK");
+            show_toast(zh_font ? "长休息" : "LONG BREAK");
         } else {
             set_mode(MODE_SHORT);
-            show_toast("SHORT BREAK");
+            show_toast(zh_font ? "短休息" : "SHORT BREAK");
         }
     } else {
         set_mode(MODE_FOCUS);
-        show_toast("FOCUS");
+        show_toast(zh_font ? "专注" : "FOCUS");
     }
 }
 
@@ -166,11 +183,11 @@ static void start_pause_event(lv_event_t *event)
     (void)event;
     if (app.state == STATE_RUNNING) {
         app.state = STATE_PAUSED;
-        show_toast("PAUSED");
+        show_toast(zh_font ? "已暂停" : "PAUSED");
     } else {
         app.state = STATE_RUNNING;
         app.last_tick = monotonic_ms();
-        show_toast("RUNNING");
+        show_toast(zh_font ? "计时中" : "RUNNING");
     }
     update_ui();
 }
@@ -181,7 +198,7 @@ static void reset_event(lv_event_t *event)
     app.state = STATE_IDLE;
     app.remaining = duration_seconds();
     update_ui();
-    show_toast("RESET");
+    show_toast(zh_font ? "已重置" : "RESET");
 }
 
 static void mode_event(lv_event_t *event)
@@ -197,56 +214,243 @@ static void exit_event(lv_event_t *event)
     app.exiting = true;
 }
 
-static lv_obj_t *create_button(lv_obj_t *parent, const char *text,
-                               lv_coord_t x, lv_coord_t y,
-                               lv_coord_t width, lv_coord_t height,
-                               lv_event_cb_t callback)
+static unsigned int minutes_of(timer_mode mode)
+{
+    switch (mode) {
+    case MODE_FOCUS: return app.focus_min;
+    case MODE_SHORT: return app.short_min;
+    default: return app.long_min;
+    }
+}
+
+static void set_minutes_of(timer_mode mode, unsigned int value)
+{
+    if (value < 1U) value = 1U;
+    if (value > 180U) value = 180U;
+    switch (mode) {
+    case MODE_FOCUS: app.focus_min = value; break;
+    case MODE_SHORT: app.short_min = value; break;
+    default: app.long_min = value; break;
+    }
+    if (mode == app.mode) {
+        app.state = STATE_IDLE;
+        app.remaining = duration_seconds();
+        update_ui();
+    }
+    lv_label_set_text_fmt(dur_labels[mode], "%u", minutes_of(mode));
+}
+
+/* user_data 编码：mode<<8 | 方向(1=加, 0xFF=减) */
+static void adjust_event(lv_event_t *event)
+{
+    intptr_t data = (intptr_t)event->user_data;
+    timer_mode mode = (timer_mode)(data >> 8);
+    int dir = ((data & 0xFF) == 0xFF) ? -1 : 1;
+    long value = (long)minutes_of(mode) + dir;
+    set_minutes_of(mode, (unsigned int)value);
+}
+
+static void show_panel(bool settings)
+{
+    show_settings = settings;
+    if (!main_panel || !settings_panel)
+        return;
+    if (settings) {
+        lv_obj_add_flag(main_panel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(settings_panel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_clear_flag(main_panel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(settings_panel, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void settings_open_event(lv_event_t *event)
+{
+    (void)event;
+    show_panel(true);
+}
+
+static void settings_back_event(lv_event_t *event)
+{
+    (void)event;
+    show_panel(false);
+}
+
+/* 主题色：番茄红橙 + 暖色文字 + 深色背景 */
+#define COLOR_BG       0x14100F
+#define COLOR_CARD     0x241A17
+#define COLOR_ACCENT   0xFF6B4A
+#define COLOR_ACCENT2  0x2E8B7A
+#define COLOR_TEXT     0xFFF0E6
+#define COLOR_MUTED    0x9A857B
+
+static lv_obj_t *make_button(lv_obj_t *parent, const char *text,
+                             lv_coord_t w, lv_coord_t h, uint32_t color,
+                             lv_event_cb_t callback, void *user_data)
 {
     lv_obj_t *button = lv_btn_create(parent);
-    lv_obj_set_size(button, width, height);
-    lv_obj_align(button, LV_ALIGN_TOP_LEFT, x, y);
+    lv_obj_set_size(button, w, h);
+    lv_obj_set_style_bg_color(button, lv_color_hex(color), 0);
+    lv_obj_set_style_bg_color(button, lv_color_hex(color), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(button, h / 2, 0);
+    lv_obj_set_style_border_width(button, 0, 0);
+    lv_obj_set_style_shadow_width(button, 0, 0);
     lv_obj_t *label = lv_label_create(button);
     lv_label_set_text(label, text);
+    lv_obj_set_style_text_color(label, lv_color_hex(COLOR_TEXT), 0);
+    apply_font(label, false);
     lv_obj_center(label);
-    if (callback)
-        lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(button, callback, LV_EVENT_CLICKED, user_data);
     return button;
 }
 
 static void create_ui(void)
 {
     lv_obj_t *screen = lv_scr_act();
-    lv_obj_set_style_bg_color(screen, lv_color_hex(0x0d0d0d), 0);
+    lv_obj_set_style_bg_color(screen, lv_color_hex(COLOR_BG), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
 
-    lv_obj_t *title = lv_label_create(screen);
-    lv_label_set_text(title, "POMODORO " POMODORO_VERSION);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
+    /* ===== 主面板 ===== */
+    main_panel = lv_obj_create(screen);
+    lv_obj_set_size(main_panel, 320, 320);
+    lv_obj_center(main_panel);
+    lv_obj_set_style_bg_opa(main_panel, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(main_panel, 0, 0);
+    lv_obj_set_style_pad_all(main_panel, 0, 0);
+    lv_obj_clear_flag(main_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-    mode_label = lv_label_create(screen);
-    lv_obj_align(mode_label, LV_ALIGN_TOP_MID, 0, 52);
+    /* 顶部小标题（版本号用小字） */
+    lv_obj_t *title = lv_label_create(main_panel);
+    lv_label_set_text(title, zh_font ? "番茄钟" : "POMODORO");
+    lv_obj_set_style_text_color(title, lv_color_hex(COLOR_ACCENT), 0);
+    apply_font(title, false);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 22);
 
-    time_label = lv_label_create(screen);
-    lv_obj_align(time_label, LV_ALIGN_TOP_MID, 0, 80);
+    /* 模式胶囊 */
+    mode_label = lv_label_create(main_panel);
+    lv_label_set_text(mode_label, "");
+    lv_obj_set_style_text_color(mode_label, lv_color_hex(COLOR_TEXT), 0);
+    apply_font(mode_label, false);
+    lv_obj_align(mode_label, LV_ALIGN_TOP_MID, 0, 54);
 
-    progress_bar = lv_bar_create(screen);
-    lv_obj_set_size(progress_bar, 260, 14);
-    lv_obj_align(progress_bar, LV_ALIGN_TOP_MID, 0, 150);
+    /* 大号倒计时 */
+    time_label = lv_label_create(main_panel);
+    lv_label_set_text(time_label, "25:00");
+    lv_obj_set_style_text_color(time_label, lv_color_hex(COLOR_TEXT), 0);
+    lv_obj_set_style_text_font(time_label, &lv_font_montserrat_48, 0);
+    lv_obj_align(time_label, LV_ALIGN_TOP_MID, 0, 90);
 
-    round_label = lv_label_create(screen);
-    lv_obj_align(round_label, LV_ALIGN_TOP_MID, 0, 176);
+    /* 进度条 */
+    progress_bar = lv_bar_create(main_panel);
+    lv_obj_set_size(progress_bar, 220, 10);
+    lv_obj_align(progress_bar, LV_ALIGN_TOP_MID, 0, 160);
+    lv_obj_set_style_bg_color(progress_bar, lv_color_hex(COLOR_CARD), LV_PART_MAIN);
+    lv_obj_set_style_radius(progress_bar, 5, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(progress_bar, lv_color_hex(COLOR_ACCENT), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(progress_bar, 5, LV_PART_INDICATOR);
 
-    lv_obj_t *start = create_button(screen, "START", 25, 210, 150, 48,
-                                    start_pause_event);
+    /* 轮数 */
+    round_label = lv_label_create(main_panel);
+    lv_label_set_text(round_label, "");
+    lv_obj_set_style_text_color(round_label, lv_color_hex(COLOR_MUTED), 0);
+    apply_font(round_label, false);
+    lv_obj_align(round_label, LV_ALIGN_TOP_MID, 0, 180);
+
+    /* 第一排按钮：开始/暂停 + 重置 */
+    lv_obj_t *start = make_button(main_panel,
+                                  zh_font ? "开始" : "START",
+                                  130, 46, COLOR_ACCENT,
+                                  start_pause_event, NULL);
+    lv_obj_align(start, LV_ALIGN_TOP_MID, -70, 214);
     start_btn_label = lv_obj_get_child(start, 0);
-    create_button(screen, "RESET", 185, 210, 75, 48, reset_event);
-    lv_obj_t *mode_button = create_button(screen, "MODE", 270, 210, 75, 48,
-                                          mode_event);
-    mode_btn_label = lv_obj_get_child(mode_button, 0);
-    create_button(screen, "EXIT", 110, 270, 140, 44, exit_event);
+    lv_obj_t *reset = make_button(main_panel,
+                                  zh_font ? "重置" : "RESET",
+                                  84, 46, COLOR_CARD,
+                                  reset_event, NULL);
+    lv_obj_align(reset, LV_ALIGN_TOP_MID, 87, 214);
 
-    toast_label = lv_label_create(screen);
-    lv_obj_align(toast_label, LV_ALIGN_TOP_MID, 0, 322);
+    /* 第二排按钮：模式 + 设置 + 退出 */
+    lv_obj_t *mode_button = make_button(main_panel, "", 84, 42, COLOR_CARD,
+                                        mode_event, NULL);
+    lv_obj_align(mode_button, LV_ALIGN_TOP_MID, -88, 270);
+    mode_btn_label = lv_obj_get_child(mode_button, 0);
+    lv_obj_t *settings = make_button(main_panel,
+                                     zh_font ? "设置" : "SET",
+                                     84, 42, COLOR_CARD,
+                                     settings_open_event, NULL);
+    lv_obj_align(settings, LV_ALIGN_TOP_MID, 0, 270);
+    lv_obj_t *exit = make_button(main_panel,
+                                 zh_font ? "退出" : "EXIT",
+                                 84, 42, COLOR_CARD,
+                                 exit_event, NULL);
+    lv_obj_align(exit, LV_ALIGN_TOP_MID, 88, 270);
+
+    /* ===== 设置面板 ===== */
+    settings_panel = lv_obj_create(screen);
+    lv_obj_set_size(settings_panel, 320, 320);
+    lv_obj_center(settings_panel);
+    lv_obj_set_style_bg_opa(settings_panel, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(settings_panel, 0, 0);
+    lv_obj_set_style_pad_all(settings_panel, 0, 0);
+    lv_obj_clear_flag(settings_panel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(settings_panel, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_t *stitle = lv_label_create(settings_panel);
+    lv_label_set_text(stitle, zh_font ? "时长设置" : "DURATION");
+    lv_obj_set_style_text_color(stitle, lv_color_hex(COLOR_ACCENT), 0);
+    apply_font(stitle, false);
+    lv_obj_align(stitle, LV_ALIGN_TOP_MID, 0, 22);
+
+    const char *dur_names[3] = {
+        zh_font ? "专注" : "FOCUS",
+        zh_font ? "短休" : "SHORT",
+        zh_font ? "长休" : "LONG",
+    };
+    for (int i = 0; i < 3; i++) {
+        lv_coord_t y = 70 + i * 62;
+        lv_obj_t *name = lv_label_create(settings_panel);
+        lv_label_set_text(name, dur_names[i]);
+        lv_obj_set_style_text_color(name, lv_color_hex(COLOR_TEXT), 0);
+        apply_font(name, false);
+        lv_obj_align(name, LV_ALIGN_TOP_LEFT, 18, y + 8);
+
+        lv_obj_t *minus = make_button(settings_panel, "−", 40, 40, COLOR_CARD,
+                                      adjust_event, (void *)(intptr_t)((i << 8) | 0xFF));
+        lv_obj_align(minus, LV_ALIGN_TOP_LEFT, 90, y);
+
+        dur_labels[i] = lv_label_create(settings_panel);
+        lv_label_set_text_fmt(dur_labels[i], "%u", minutes_of((timer_mode)i));
+        lv_obj_set_style_text_color(dur_labels[i], lv_color_hex(COLOR_TEXT), 0);
+        lv_obj_set_style_text_font(dur_labels[i], &lv_font_montserrat_24, 0);
+        lv_obj_align(dur_labels[i], LV_ALIGN_TOP_LEFT, 140, y + 4);
+
+        lv_obj_t *plus = make_button(settings_panel, "+", 40, 40, COLOR_CARD,
+                                     adjust_event, (void *)(intptr_t)((i << 8) | 0x01));
+        lv_obj_align(plus, LV_ALIGN_TOP_LEFT, 190, y);
+    }
+
+    lv_obj_t *hint = lv_label_create(settings_panel);
+    lv_label_set_text(hint, zh_font ? "单位：分钟 (1-180)" : "Minutes (1-180)");
+    lv_obj_set_style_text_color(hint, lv_color_hex(COLOR_MUTED), 0);
+    apply_font(hint, false);
+    lv_obj_align(hint, LV_ALIGN_TOP_MID, 0, 248);
+
+    lv_obj_t *back = make_button(settings_panel,
+                                 zh_font ? "返回" : "BACK",
+                                 120, 44, COLOR_ACCENT2,
+                                 settings_back_event, NULL);
+    lv_obj_align(back, LV_ALIGN_TOP_MID, 0, 278);
+
+    /* 全局 toast（顶层，两个面板都能显示） */
+    toast_label = lv_label_create(lv_layer_top());
+    lv_obj_align(toast_label, LV_ALIGN_BOTTOM_MID, 0, -18);
+    lv_obj_set_style_bg_color(toast_label, lv_color_hex(COLOR_CARD), 0);
+    lv_obj_set_style_bg_opa(toast_label, LV_OPA_80, 0);
+    lv_obj_set_style_text_color(toast_label, lv_color_hex(COLOR_TEXT), 0);
+    lv_obj_set_style_pad_all(toast_label, 6, 0);
+    lv_obj_set_style_radius(toast_label, 12, 0);
+    apply_font(toast_label, false);
     lv_obj_add_flag(toast_label, LV_OBJ_FLAG_HIDDEN);
 
     update_ui();
@@ -312,7 +516,8 @@ static void change_volume(int direction)
         pomodoro_audio_set_volume(app.audio, app.volume);
 
     char text[32];
-    snprintf(text, sizeof(text), "VOL %u%%", app.volume);
+    snprintf(text, sizeof(text), zh_font ? "音量 %u%%" : "VOL %u%%",
+             app.volume);
     show_toast(text);
 }
 
@@ -335,8 +540,12 @@ static void poll_keys(int keys_fd)
                 toggle_screen();
             break;
         case DISC_HW_KEY_PLAY:
-            if (value == 1)
-                start_pause_event(NULL);
+            if (value == 1) {
+                if (show_settings)
+                    show_panel(false);
+                else
+                    start_pause_event(NULL);
+            }
             break;
         case DISC_HW_KEY_VOLUME_UP:
             change_volume(1);
@@ -400,6 +609,17 @@ static int run_ui(const char *touch_path)
     }
 
     lv_init();
+
+    /* 加载固件自带思源黑体以支持中文，失败则回退到内置英文字体 */
+    if (access(ZH_FONT_PATH, R_OK) == 0) {
+        lv_ft_info_t font = {.name = ZH_FONT_PATH, .weight = 20};
+        if (lv_ft_font_init(&font))
+            zh_font = font.font;
+        lv_ft_info_t font_big = {.name = ZH_FONT_PATH, .weight = 28};
+        if (lv_ft_font_init(&font_big))
+            zh_font_big = font_big.font;
+    }
+
     fbdev_init();
     if (!fbdev_is_ready())
         goto cleanup;
@@ -487,6 +707,8 @@ cleanup:
     }
     pomodoro_audio_exit(app.audio);
     app.audio = NULL;
+    if (zh_font) { lv_ft_font_destroy(zh_font); zh_font = NULL; }
+    if (zh_font_big) { lv_ft_font_destroy(zh_font_big); zh_font_big = NULL; }
     evdev_close();
     fbdev_exit();
     if (ioctl(framebuffer, FBIOPAN_DISPLAY, &original) < 0) {

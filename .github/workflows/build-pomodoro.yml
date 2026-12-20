@@ -51,12 +51,13 @@ jobs:
           chmod 0755 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/pomodoro_v1_0 || true
           chmod 0644 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/libdisc_hw.so.1 || true
           chmod 0644 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/app.json || true
+          chmod 0644 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/icon.png || true
 
       - name: Verify artifacts
         run: |
           set -eu
           PKG="sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0"
-          for file in pomodoro_v1_0 libdisc_hw.so.1 app.json; do
+          for file in pomodoro_v1_0 libdisc_hw.so.1 app.json icon.png; do
             test -f "$PKG/$file" || { echo "Missing: $PKG/$file" >&2; exit 1; }
           done
           test -x "$PKG/pomodoro_v1_0" || { echo "Not executable: $PKG/pomodoro_v1_0" >&2; exit 1; }

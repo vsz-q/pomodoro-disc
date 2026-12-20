@@ -36,7 +36,7 @@ make -C "$TARGET_DIR" clean
 make -C "$TARGET_DIR" package
 
 PKG="$TARGET_DIR/build/tfcard/apps/pomodoro_v1_0"
-for file in pomodoro_v1_0 libdisc_hw.so.1 app.json; do
+for file in pomodoro_v1_0 libdisc_hw.so.1 app.json icon.png; do
     if [ ! -e "$PKG/$file" ]; then
         echo "打包产物缺失: $PKG/$file" >&2
         exit 1

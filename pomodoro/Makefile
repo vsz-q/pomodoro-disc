@@ -44,11 +44,12 @@ LIBS := $(LVGL)/lib/liblvgl.a $(FREETYPE)/lib/libfreetype.a $(DISC_HW_LIB) $(TIN
 .PHONY: all package clean
 all: $(TARGET)
 
-package: $(TARGET) app.json
+package: $(TARGET) app.json icon.png
 	mkdir -p $(PACKAGE_DIR)
 	install -m 0755 $(TARGET) $(PACKAGE_DIR)/pomodoro_v1_0
 	install -m 0755 $(DISC_HW_LIB) $(PACKAGE_DIR)/libdisc_hw.so.1
 	install -m 0644 app.json $(PACKAGE_DIR)/app.json
+	install -m 0644 icon.png $(PACKAGE_DIR)/icon.png
 
 $(TARGET): $(OBJECTS) $(LIBS) Makefile
 	$(CC) $(LDFLAGS) -Wl,-rpath,'$$ORIGIN' $(OBJECTS) $(LIBS) $(LDLIBS) -o $@
