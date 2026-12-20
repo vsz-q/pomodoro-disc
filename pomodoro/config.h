@@ -19,8 +19,6 @@ typedef enum {
 typedef struct {
     app_lang lang;
     app_theme theme;
-    int rotate90;        /* 0/1 */
-    uint8_t bg_opa;      /* 背景图透明度 0..255，0=不用背景 */
     unsigned int focus_min;
     unsigned int short_min;
     unsigned int long_min;
@@ -45,8 +43,6 @@ const char *conf_path(void);
 /* 路径 */
 #define CONF_PATH   "/usr/data/fiio/pomodoro.conf"
 #define RECORD_PATH "/tmp/sdcard/apps/pomodoro_v1_0/records.csv"
-#define BG_PATH     "D:/tmp/sdcard/apps/pomodoro_v1_0/bg.png"
-#define BG_FS_PATH  "/tmp/sdcard/apps/pomodoro_v1_0/bg.png"
 
 /* 专注记录：一条记录 = 完成时刻(epoch 秒) + 专注分钟数 */
 typedef struct {

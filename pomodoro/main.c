@@ -76,9 +76,9 @@ static lv_obj_t *more_panel;
 static lv_obj_t *dur_labels[3];
 static lv_font_t *zh_font;
 static lv_font_t *zh_font_big;
-static lv_disp_drv_t *disp_driver;
 static bool show_settings;
 static bool show_more;
+static int more_tab; /* 0=设置, 1=记录 */
 
 #define ZH_FONT_PATH "/usr/project/config/fonts/SourceHanSans-Regular.ttc"
 
@@ -304,12 +304,10 @@ static void rebuild_ui(void)
 {
     /* 重建界面以刷新全部文案/配色，并保持当前所在页面 */
     bool was_more = show_more;
-    bool was_settings = show_settings;
     if (toast_label) { lv_obj_del(toast_label); toast_label = NULL; }
     lv_obj_clean(lv_scr_act());
     create_ui();
     if (was_more) show_panel_more(true);
-    else if (was_settings) show_panel(true);
 }
 
 static void language_event(lv_event_t *event)
@@ -320,46 +318,18 @@ static void language_event(lv_event_t *event)
     rebuild_ui();
 }
 
+static void tab_event(lv_event_t *event)
+{
+    more_tab = (int)(intptr_t)event->user_data;
+    rebuild_ui();
+}
+
 static void theme_event(lv_event_t *event)
 {
     (void)event;
     conf.theme = (app_theme)(((int)conf.theme + 1) % THEME_COUNT);
     conf_save();
     rebuild_ui();
-}
-
-static void rotate_event(lv_event_t *event)
-{
-    (void)event;
-    conf.rotate90 = conf.rotate90 ? 0 : 1;
-    conf_save();
-    if (disp_driver) {
-        lv_disp_drv_t drv = *disp_driver;
-        drv.rotated = conf.rotate90 ? LV_DISP_ROT_90 : LV_DISP_ROT_180;
-        lv_disp_drv_update(lv_disp_get_default(), &drv);
-    }
-    rebuild_ui();
-}
-
-static void bg_opa_event(lv_event_t *event)
-{
-    intptr_t d = (intptr_t)event->user_data;
-    int delta = (int)d;
-    int v = (int)conf.bg_opa + delta;
-    if (v < 0) v = 0;
-    if (v > 255) v = 255;
-    conf.bg_opa = (uint8_t)v;
-    conf_save();
-    /* 只更新背景对象透明度，无需重建 */
-    lv_obj_t *scr = lv_scr_act();
-    uint32_t child_count = lv_obj_get_child_cnt(scr);
-    for (uint32_t i = 0; i < child_count; ++i) {
-        lv_obj_t *ch = lv_obj_get_child(scr, i);
-        if (ch && lv_obj_has_flag(ch, LV_OBJ_FLAG_USER_1)) {
-            lv_obj_set_style_bg_img_opa(ch, conf.bg_opa, 0);
-            break;
-        }
-    }
 }
 
 static void export_event(lv_event_t *event)
@@ -399,30 +369,12 @@ static lv_obj_t *make_button(lv_obj_t *parent, const char *text,
     return button;
 }
 
-/* 设置背景：把 TF 卡图片设为屏幕背景（用 LVGL 文件系统 "D:" 盘符） */
-static void apply_background(lv_obj_t *screen)
-{
-    if (conf.bg_opa == 0)
-        return;
-    if (access(BG_FS_PATH, R_OK) != 0)
-        return;
-    lv_obj_t *bg = lv_obj_create(screen);
-    lv_obj_set_size(bg, SCREEN_SIZE, SCREEN_SIZE);
-    lv_obj_center(bg);
-    lv_obj_set_style_bg_img_src(bg, BG_PATH, 0);
-    lv_obj_set_style_bg_img_opa(bg, conf.bg_opa, 0);
-    lv_obj_add_flag(bg, LV_OBJ_FLAG_USER_1);
-    lv_obj_clear_flag(bg, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_move_to_index(bg, 0);
-}
-
 static void create_ui(void)
 {
     if (toast_label) { lv_obj_del(toast_label); toast_label = NULL; }
     lv_obj_t *screen = lv_scr_act();
     lv_obj_set_style_bg_color(screen, lv_color_hex(COLOR_BG), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
-    apply_background(screen);
 
     /* ===== 主面板 ===== */
     main_panel = lv_obj_create(screen);
@@ -484,145 +436,126 @@ static void create_ui(void)
                                  84, 42, COLOR_CARD, exit_event, NULL);
     lv_obj_align(exit, LV_ALIGN_TOP_MID, 88, 270);
 
-    /* ===== 更多页（聚合设置 + 记录 + 关于） ===== */
+    /* ===== 更多页：两个 tab（设置 / 记录） ===== */
     more_panel = lv_obj_create(screen);
     lv_obj_set_size(more_panel, 320, 320);
     lv_obj_center(more_panel);
     lv_obj_set_style_bg_color(more_panel, lv_color_hex(COLOR_BG), 0);
-    lv_obj_set_style_bg_opa(more_panel, LV_OPA_90, 0);
+    lv_obj_set_style_bg_opa(more_panel, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(more_panel, 0, 0);
-    lv_obj_set_style_pad_all(more_panel, 8, 0);
+    lv_obj_set_style_pad_all(more_panel, 0, 0);
+    lv_obj_clear_flag(more_panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(more_panel, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t *mtitle = lv_label_create(more_panel);
     lv_label_set_text(mtitle, tr("更多", "MORE"));
     lv_obj_set_style_text_color(mtitle, lv_color_hex(COLOR_ACCENT), 0);
     apply_font(mtitle, false);
-    lv_obj_align(mtitle, LV_ALIGN_TOP_MID, 0, 6);
+    lv_obj_align(mtitle, LV_ALIGN_TOP_MID, 0, 12);
+    lv_obj_t *back = make_button(more_panel, tr("返回", "BACK"),
+                                 64, 28, COLOR_CARD, settings_back_event, NULL);
+    lv_obj_align(back, LV_ALIGN_TOP_RIGHT, -6, 8);
 
-    int y = 34;
-    /* 时长设置标签 */
-    lv_obj_t *dur_title = lv_label_create(more_panel);
-    lv_label_set_text(dur_title, tr("时长设置（分钟）", "Duration (min)"));
-    lv_obj_set_style_text_color(dur_title, lv_color_hex(COLOR_MUTED), 0);
-    apply_font(dur_title, false);
-    lv_obj_align(dur_title, LV_ALIGN_TOP_LEFT, 8, y);
-    y += 24;
+    lv_obj_t *tab_set = make_button(more_panel, tr("设置", "Settings"),
+                                    130, 34,
+                                    more_tab == 0 ? COLOR_ACCENT : COLOR_CARD,
+                                    tab_event, (void *)(intptr_t)0);
+    lv_obj_align(tab_set, LV_ALIGN_TOP_MID, -68, 52);
+    lv_obj_t *tab_rec = make_button(more_panel, tr("记录", "Records"),
+                                    130, 34,
+                                    more_tab == 1 ? COLOR_ACCENT : COLOR_CARD,
+                                    tab_event, (void *)(intptr_t)1);
+    lv_obj_align(tab_rec, LV_ALIGN_TOP_MID, 68, 52);
 
-    const char *dur_names[3] = {
-        tr("专注", "FOCUS"), tr("短休", "SHORT"), tr("长休", "LONG")
-    };
-    const char *dur_keys[3] = {"focus", "short", "long"};
-    for (int i = 0; i < 3; i++) {
-        lv_obj_t *name = lv_label_create(more_panel);
-        lv_label_set_text(name, dur_names[i]);
-        lv_obj_set_style_text_color(name, lv_color_hex(COLOR_TEXT), 0);
-        apply_font(name, false);
-        lv_obj_align(name, LV_ALIGN_TOP_LEFT, 8, y + 6);
+    if (more_tab == 0) {
+        lv_obj_t *dur_title = lv_label_create(more_panel);
+        lv_label_set_text(dur_title, tr("时长（分钟）", "Duration (min)"));
+        lv_obj_set_style_text_color(dur_title, lv_color_hex(COLOR_MUTED), 0);
+        apply_font(dur_title, false);
+        lv_obj_align(dur_title, LV_ALIGN_TOP_LEFT, 22, 100);
 
-        lv_obj_t *minus = make_button(more_panel, "−", 34, 34, COLOR_CARD,
-                                      adjust_event, (void *)(intptr_t)((i << 8) | 0xFF));
-        lv_obj_align(minus, LV_ALIGN_TOP_LEFT, 78, y);
-        dur_labels[i] = lv_label_create(more_panel);
-        lv_label_set_text_fmt(dur_labels[i], "%u", minutes_of((timer_mode)i));
-        lv_obj_set_style_text_color(dur_labels[i], lv_color_hex(COLOR_TEXT), 0);
-        lv_obj_set_style_text_font(dur_labels[i], &lv_font_montserrat_24, 0);
-        lv_obj_align(dur_labels[i], LV_ALIGN_TOP_LEFT, 122, y + 2);
-        lv_obj_t *plus = make_button(more_panel, "+", 34, 34, COLOR_CARD,
-                                     adjust_event, (void *)(intptr_t)((i << 8) | 0x01));
-        lv_obj_align(plus, LV_ALIGN_TOP_LEFT, 162, y);
-        y += 40;
-    }
-    (void)dur_keys;
-
-    /* 语言 / 旋转 / 配色 三个切换按钮 */
-    y += 4;
-    lv_obj_t *lang_btn = make_button(more_panel,
-        conf.lang == LANG_ZH ? tr("语言：中文", "Language: ZH")
-                             : tr("语言：EN", "Language: EN"),
-        140, 36, COLOR_CARD, language_event, NULL);
-    lv_obj_align(lang_btn, LV_ALIGN_TOP_LEFT, 8, y);
-    lv_obj_t *rotate_btn = make_button(more_panel,
-        conf.rotate90 ? tr("旋转：90°", "Rotate: 90")
-                      : tr("旋转：180°", "Rotate: 180"),
-        140, 36, COLOR_CARD, rotate_event, NULL);
-    lv_obj_align(rotate_btn, LV_ALIGN_TOP_LEFT, 164, y);
-    y += 42;
-
-    lv_obj_t *theme_btn = make_button(more_panel,
-        tr("配色", "Theme"), 140, 36, COLOR_CARD, theme_event, NULL);
-    lv_obj_align(theme_btn, LV_ALIGN_TOP_LEFT, 8, y);
-    lv_obj_t *export_btn = make_button(more_panel,
-        tr("导出记录", "Export"), 140, 36, COLOR_CARD, export_event, NULL);
-    lv_obj_align(export_btn, LV_ALIGN_TOP_LEFT, 164, y);
-    y += 42;
-
-    /* 背景透明度 */
-    lv_obj_t *bg_title = lv_label_create(more_panel);
-    lv_label_set_text_fmt(bg_title, tr("背景透明度 %u", "BG opacity %u"),
-                          (unsigned)conf.bg_opa);
-    lv_obj_set_style_text_color(bg_title, lv_color_hex(COLOR_MUTED), 0);
-    apply_font(bg_title, false);
-    lv_obj_align(bg_title, LV_ALIGN_TOP_LEFT, 8, y);
-    lv_obj_t *bg_minus = make_button(more_panel, "−", 34, 30, COLOR_CARD,
-                                     bg_opa_event, (void *)(intptr_t)(-16));
-    lv_obj_align(bg_minus, LV_ALIGN_TOP_LEFT, 150, y);
-    lv_obj_t *bg_plus = make_button(more_panel, "+", 34, 30, COLOR_CARD,
-                                    bg_opa_event, (void *)(intptr_t)(16));
-    lv_obj_align(bg_plus, LV_ALIGN_TOP_LEFT, 190, y);
-    y += 36;
-
-    /* 专注记录表格（最近 7 条） */
-    lv_obj_t *rec_title = lv_label_create(more_panel);
-    lv_label_set_text(rec_title, tr("专注记录", "Focus log"));
-    lv_obj_set_style_text_color(rec_title, lv_color_hex(COLOR_MUTED), 0);
-    apply_font(rec_title, false);
-    lv_obj_align(rec_title, LV_ALIGN_TOP_LEFT, 8, y);
-    y += 20;
-
-    focus_record recs[7];
-    int n = records_load(recs, 7);
-    char recbuf[256];
-    if (n == 0) {
-        snprintf(recbuf, sizeof(recbuf), "%s", tr("暂无记录", "No records yet"));
-    } else {
-        size_t off = 0;
-        for (int i = n - 1; i >= 0; --i) {
-            struct tm tm;
-            time_t t = (time_t)recs[i].when;
-            localtime_r(&t, &tm);
-            int k = snprintf(recbuf + off, sizeof(recbuf) - off,
-                             "%02d/%02d %02d:%02d  %u min\n",
-                             tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min,
-                             recs[i].minutes);
-            if (k <= 0 || off + (size_t)k >= sizeof(recbuf)) break;
-            off += (size_t)k;
+        const char *dur_names[3] = {
+            tr("专注", "FOCUS"), tr("短休", "SHORT"), tr("长休", "LONG")
+        };
+        for (int i = 0; i < 3; i++) {
+            lv_coord_t y = 128 + i * 40;
+            lv_obj_t *name = lv_label_create(more_panel);
+            lv_label_set_text(name, dur_names[i]);
+            lv_obj_set_style_text_color(name, lv_color_hex(COLOR_TEXT), 0);
+            apply_font(name, false);
+            lv_obj_align(name, LV_ALIGN_TOP_LEFT, 24, y + 6);
+            lv_obj_t *minus = make_button(more_panel, "−", 32, 32, COLOR_CARD,
+                                          adjust_event, (void *)(intptr_t)((i << 8) | 0xFF));
+            lv_obj_align(minus, LV_ALIGN_TOP_LEFT, 100, y);
+            dur_labels[i] = lv_label_create(more_panel);
+            lv_label_set_text_fmt(dur_labels[i], "%u", minutes_of((timer_mode)i));
+            lv_obj_set_style_text_color(dur_labels[i], lv_color_hex(COLOR_TEXT), 0);
+            lv_obj_set_style_text_font(dur_labels[i], &lv_font_montserrat_24, 0);
+            lv_obj_align(dur_labels[i], LV_ALIGN_TOP_LEFT, 140, y + 2);
+            lv_obj_t *plus = make_button(more_panel, "+", 32, 32, COLOR_CARD,
+                                         adjust_event, (void *)(intptr_t)((i << 8) | 0x01));
+            lv_obj_align(plus, LV_ALIGN_TOP_LEFT, 178, y);
         }
-        recbuf[off] = 0;
-    }
-    lv_obj_t *rec_label = lv_label_create(more_panel);
-    lv_label_set_text(rec_label, recbuf);
-    lv_obj_set_style_text_color(rec_label, lv_color_hex(COLOR_TEXT), 0);
-    lv_obj_set_style_text_font(rec_label, &lv_font_montserrat_14, 0);
-    lv_obj_align(rec_label, LV_ALIGN_TOP_LEFT, 8, y);
 
-    /* 关于：版本 + 作者 */
+        lv_obj_t *lang_btn = make_button(more_panel,
+            conf.lang == LANG_ZH ? tr("语言：中文", "Lang: ZH")
+                                 : tr("语言：EN", "Lang: EN"),
+            130, 36, COLOR_CARD, language_event, NULL);
+        lv_obj_align(lang_btn, LV_ALIGN_TOP_MID, -68, 256);
+        lv_obj_t *theme_btn = make_button(more_panel,
+            tr("配色", "Theme"), 130, 36, COLOR_CARD, theme_event, NULL);
+        lv_obj_align(theme_btn, LV_ALIGN_TOP_MID, 68, 256);
+    } else {
+        lv_obj_t *rec_title = lv_label_create(more_panel);
+        lv_label_set_text(rec_title, tr("最近专注记录", "Recent focus"));
+        lv_obj_set_style_text_color(rec_title, lv_color_hex(COLOR_MUTED), 0);
+        apply_font(rec_title, false);
+        lv_obj_align(rec_title, LV_ALIGN_TOP_MID, 0, 100);
+
+        focus_record recs[5];
+        int n = records_load(recs, 5);
+        char recbuf[256];
+        if (n == 0) {
+            snprintf(recbuf, sizeof(recbuf), "%s", tr("暂无记录", "No records yet"));
+        } else {
+            size_t off = 0;
+            for (int i = n - 1; i >= 0; --i) {
+                struct tm tm;
+                time_t t = (time_t)recs[i].when;
+                localtime_r(&t, &tm);
+                int k = snprintf(recbuf + off, sizeof(recbuf) - off,
+                                 "%02d/%02d %02d:%02d  %u min\n",
+                                 tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min,
+                                 recs[i].minutes);
+                if (k <= 0 || off + (size_t)k >= sizeof(recbuf)) break;
+                off += (size_t)k;
+            }
+            recbuf[off] = 0;
+        }
+        lv_obj_t *rec_label = lv_label_create(more_panel);
+        lv_label_set_text(rec_label, recbuf);
+        lv_obj_set_style_text_color(rec_label, lv_color_hex(COLOR_TEXT), 0);
+        apply_font(rec_label, false);
+        lv_obj_align(rec_label, LV_ALIGN_TOP_MID, 0, 128);
+
+        lv_obj_t *export_btn = make_button(more_panel,
+            tr("导出记录到TF卡", "Export to TF card"),
+            220, 44, COLOR_ACCENT, export_event, NULL);
+        lv_obj_align(export_btn, LV_ALIGN_TOP_MID, 0, 244);
+    }
+
     lv_obj_t *about = lv_label_create(more_panel);
     char about_buf[96];
     snprintf(about_buf, sizeof(about_buf), "v%s  by qfc", POMODORO_VERSION);
     lv_label_set_text(about, about_buf);
     lv_obj_set_style_text_color(about, lv_color_hex(COLOR_MUTED), 0);
     lv_obj_set_style_text_font(about, &lv_font_montserrat_14, 0);
-    lv_obj_align(about, LV_ALIGN_BOTTOM_MID, 0, -4);
-
-    /* 返回按钮放在主面板可见处 —— 用顶层小按钮 */
-    lv_obj_t *back = make_button(more_panel, tr("返回", "BACK"),
-                                 80, 32, COLOR_ACCENT2, settings_back_event, NULL);
-    lv_obj_align(back, LV_ALIGN_TOP_RIGHT, -8, 2);
+    lv_obj_align(about, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     show_settings = false;
     show_more = false;
     lv_obj_add_flag(more_panel, LV_OBJ_FLAG_HIDDEN);
+
 
     /* 全局 toast */
     toast_label = lv_label_create(lv_layer_top());
@@ -814,11 +747,10 @@ static int run_ui(const char *touch_path)
     display.flush_cb = fbdev_flush;
     display.hor_res = SCREEN_SIZE;
     display.ver_res = SCREEN_SIZE;
-    display.rotated = conf.rotate90 ? LV_DISP_ROT_90 : LV_DISP_ROT_180;
+    display.rotated = LV_DISP_ROT_180;
     display.sw_rotate = 1;
     if (!lv_disp_drv_register(&display))
         goto cleanup;
-    disp_driver = &display;
 
     lv_indev_drv_t touch;
     lv_indev_drv_init(&touch);

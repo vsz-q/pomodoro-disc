@@ -37,8 +37,6 @@ void conf_load(void)
     /* 默认值 */
     conf.lang = LANG_ZH;
     conf.theme = THEME_TOMATO;
-    conf.rotate90 = 0;
-    conf.bg_opa = 0;
     conf.focus_min = 25;
     conf.short_min = 5;
     conf.long_min = 15;
@@ -54,10 +52,6 @@ void conf_load(void)
             conf.lang = (v == 1) ? LANG_EN : LANG_ZH;
         else if (get_int_value(line, "theme", &v) == 0)
             conf.theme = (v >= 0 && v < THEME_COUNT) ? (app_theme)v : THEME_TOMATO;
-        else if (get_int_value(line, "rotate90", &v) == 0)
-            conf.rotate90 = v ? 1 : 0;
-        else if (get_int_value(line, "bg_opa", &v) == 0)
-            conf.bg_opa = (v < 0) ? 0 : (v > 255) ? 255 : (uint8_t)v;
         else if (get_int_value(line, "focus", &v) == 0 && v >= 1 && v <= 180)
             conf.focus_min = (unsigned int)v;
         else if (get_int_value(line, "short", &v) == 0 && v >= 1 && v <= 180)
@@ -73,9 +67,8 @@ void conf_save(void)
     FILE *fp = fopen(CONF_PATH, "w");
     if (!fp)
         return;
-    fprintf(fp, "lang=%d\ntheme=%d\nrotate90=%d\nbg_opa=%u\nfocus=%u\nshort=%u\nlong=%u\n",
-            (int)conf.lang, (int)conf.theme, conf.rotate90,
-            (unsigned)conf.bg_opa, conf.focus_min, conf.short_min, conf.long_min);
+    fprintf(fp, "lang=%d\ntheme=%d\nfocus=%u\nshort=%u\nlong=%u\n",
+            (int)conf.lang, (int)conf.theme, conf.focus_min, conf.short_min, conf.long_min);
     fclose(fp);
 }
 
@@ -122,7 +115,7 @@ void records_append(unsigned int minutes)
 
 bool records_export(void)
 {
-    /* 生成一个带表头与可读日期的副本，便于用户在电脑上查看 */
+    /* 导出为带 UTF-8 BOM 的 CSV，中文表头、可读日期，Excel 直接打开不乱码 */
     const char *src = RECORD_PATH;
     const char *dst = "/tmp/sdcard/apps/pomodoro_v1_0/focus_report.csv";
     FILE *fi = fopen(src, "r");
@@ -133,9 +126,25 @@ bool records_export(void)
         fclose(fi);
         return false;
     }
+    fwrite("\xEF\xBB\xBF", 1, 3, fo); /* UTF-8 BOM */
+    fputs("日期,时间,专注分钟\n", fo);
+
     char line[128];
-    while (fgets(line, sizeof(line), fi))
-        fputs(line, fo);
+    if (fgets(line, sizeof(line), fi)) { /* 跳过原表头 */
+        /* noop */
+    }
+    while (fgets(line, sizeof(line), fi)) {
+        long long when;
+        unsigned int minutes;
+        if (sscanf(line, "%lld,%u", &when, &minutes) != 2)
+            continue;
+        time_t t = (time_t)when;
+        struct tm tm;
+        localtime_r(&t, &tm);
+        fprintf(fo, "%04d-%02d-%02d,%02d:%02d,%u\n",
+                tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                tm.tm_hour, tm.tm_min, minutes);
+    }
     fclose(fi);
     fclose(fo);
     return true;
