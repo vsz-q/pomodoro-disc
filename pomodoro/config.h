@@ -19,6 +19,7 @@ typedef enum {
 typedef struct {
     app_lang lang;
     app_theme theme;
+    int anim;            /* 1=开启动画, 0=关闭 */
     unsigned int focus_min;
     unsigned int short_min;
     unsigned int long_min;

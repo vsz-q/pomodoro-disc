@@ -164,6 +164,10 @@ static void anim_color_cb(void *obj, int32_t v)
 
 static void toast_fade_in(lv_obj_t *obj)
 {
+    if (!conf.anim) {
+        lv_obj_set_style_opa(obj, LV_OPA_80, 0);
+        return;
+    }
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, obj);
@@ -176,6 +180,11 @@ static void toast_fade_in(lv_obj_t *obj)
 /* 倒计时数字的呼吸动画：文字在主题色与高亮色间缓慢循环 */
 static void time_breath(lv_obj_t *obj)
 {
+    lv_anim_del(obj, NULL); /* 先清掉可能的旧动画 */
+    if (!conf.anim) {
+        lv_obj_set_style_text_color(obj, lv_color_hex(COLOR_TEXT), 0);
+        return;
+    }
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, obj);
@@ -207,7 +216,8 @@ static void update_ui(void)
     lv_label_set_text_fmt(round_label, tr("已完成 %u 轮", "Completed %u"),
                           app.rounds);
     lv_bar_set_range(progress_bar, 0, (int32_t)total);
-    lv_bar_set_value(progress_bar, (int32_t)(total - app.remaining), LV_ANIM_ON);
+    lv_bar_set_value(progress_bar, (int32_t)(total - app.remaining),
+                     conf.anim ? LV_ANIM_ON : LV_ANIM_OFF);
     lv_label_set_text(start_btn_label,
                       app.state == STATE_RUNNING
                           ? (tr("暂停", "PAUSE"))
@@ -324,12 +334,6 @@ static void more_open_event(lv_event_t *event)
     show_panel_more(true);
 }
 
-static void settings_back_event(lv_event_t *event)
-{
-    (void)event;
-    show_panel_more(false);
-}
-
 static void show_panel(bool settings)
 {
     (void)settings; /* 兼容旧调用：统一回主界面 */
@@ -383,6 +387,22 @@ static void theme_event(lv_event_t *event)
     conf.theme = (app_theme)(((int)conf.theme + 1) % THEME_COUNT);
     conf_save();
     rebuild_ui();
+}
+
+static void anim_event(lv_event_t *event)
+{
+    (void)event;
+    conf.anim = conf.anim ? 0 : 1;
+    conf_save();
+    rebuild_ui();
+}
+
+/* 更多页手势：左右滑动退出 */
+static void more_gesture_event(lv_event_t *event)
+{
+    lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_get_act());
+    if (dir == LV_DIR_LEFT || dir == LV_DIR_RIGHT)
+        show_panel_more(false);
 }
 
 static void export_event(lv_event_t *event)
@@ -492,10 +512,13 @@ static void create_ui(void)
     lv_obj_set_style_pad_all(more_panel, 0, 0);
     lv_obj_clear_flag(more_panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(more_panel, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(more_panel, more_gesture_event, LV_EVENT_GESTURE, NULL);
 
     /* 标题（下移，避开圆屏顶部裁切区） */
     lv_obj_t *mtitle = lv_label_create(more_panel);
-    lv_label_set_text(mtitle, tr("更多", "MORE"));
+    char title_buf[48];
+    snprintf(title_buf, sizeof(title_buf), "%s v%s", tr("更多", "MORE"), POMODORO_VERSION);
+    lv_label_set_text(mtitle, title_buf);
     lv_obj_set_style_text_color(mtitle, lv_color_hex(COLOR_ACCENT), 0);
     apply_font(mtitle, false);
     lv_obj_align(mtitle, LV_ALIGN_TOP_MID, 0, 20);
@@ -550,6 +573,12 @@ static void create_ui(void)
         lv_obj_t *theme_btn = make_button(more_panel,
             tr("配色", "Theme"), 120, 36, COLOR_CARD, theme_event, NULL);
         lv_obj_align(theme_btn, LV_ALIGN_TOP_MID, 62, 230);
+
+        lv_obj_t *anim_btn = make_button(more_panel,
+            conf.anim ? tr("动画：开", "Anim: ON")
+                      : tr("动画：关", "Anim: OFF"),
+            200, 36, COLOR_CARD, anim_event, NULL);
+        lv_obj_align(anim_btn, LV_ALIGN_TOP_MID, 0, 274);
     } else {
         lv_obj_t *rec_title = lv_label_create(more_panel);
         lv_label_set_text(rec_title, tr("最近专注记录", "Recent focus"));
@@ -591,18 +620,12 @@ static void create_ui(void)
 
     /* 版本 + 作者（居中偏下，圆屏安全区） */
     lv_obj_t *about = lv_label_create(more_panel);
-    char about_buf[96];
-    snprintf(about_buf, sizeof(about_buf), "v%s  by qfc", POMODORO_VERSION);
-    lv_label_set_text(about, about_buf);
+    lv_label_set_text(about, tr("左右滑动退出  ·  by qfc", "Swipe to exit  ·  by qfc"));
     lv_obj_set_style_text_color(about, lv_color_hex(COLOR_MUTED), 0);
-    lv_obj_set_style_text_font(about, &lv_font_montserrat_14, 0);
+    apply_font(about, false);
     lv_obj_align(about, LV_ALIGN_TOP_MID, 0, 42);
 
     /* 返回按钮：底部中间，圆屏安全区内，清晰可点 */
-    lv_obj_t *back = make_button(more_panel, tr("返回", "BACK"),
-                                 100, 38, COLOR_ACCENT2, settings_back_event, NULL);
-    lv_obj_align(back, LV_ALIGN_TOP_MID, 0, 274);
-
 
     show_settings = false;
     show_more = false;

@@ -37,6 +37,7 @@ void conf_load(void)
     /* 默认值 */
     conf.lang = LANG_ZH;
     conf.theme = THEME_TOMATO;
+    conf.anim = 1;
     conf.focus_min = 25;
     conf.short_min = 5;
     conf.long_min = 15;
@@ -52,6 +53,8 @@ void conf_load(void)
             conf.lang = (v == 1) ? LANG_EN : LANG_ZH;
         else if (get_int_value(line, "theme", &v) == 0)
             conf.theme = (v >= 0 && v < THEME_COUNT) ? (app_theme)v : THEME_TOMATO;
+        else if (get_int_value(line, "anim", &v) == 0)
+            conf.anim = v ? 1 : 0;
         else if (get_int_value(line, "focus", &v) == 0 && v >= 1 && v <= 180)
             conf.focus_min = (unsigned int)v;
         else if (get_int_value(line, "short", &v) == 0 && v >= 1 && v <= 180)
@@ -67,8 +70,9 @@ void conf_save(void)
     FILE *fp = fopen(CONF_PATH, "w");
     if (!fp)
         return;
-    fprintf(fp, "lang=%d\ntheme=%d\nfocus=%u\nshort=%u\nlong=%u\n",
-            (int)conf.lang, (int)conf.theme, conf.focus_min, conf.short_min, conf.long_min);
+    fprintf(fp, "lang=%d\ntheme=%d\nanim=%d\nfocus=%u\nshort=%u\nlong=%u\n",
+            (int)conf.lang, (int)conf.theme, conf.anim,
+            conf.focus_min, conf.short_min, conf.long_min);
     fclose(fp);
 }
 
