@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "name": "番茄钟 v1.1",
-  "executable": "pomodoro_v1_0",
-  "icon": "icon.png",
-  "audio_mode": "self",
-  "power_manage": "y",
-  "long_press_exit": "y"
-}
