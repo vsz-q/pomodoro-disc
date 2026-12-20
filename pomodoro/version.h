@@ -1,0 +1,6 @@
+#ifndef POMODORO_VERSION_H
+#define POMODORO_VERSION_H
+
+#define POMODORO_VERSION "1.0.0"
+
+#endif

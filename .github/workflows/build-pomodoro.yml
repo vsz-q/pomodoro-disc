@@ -1,0 +1,50 @@
+name: Build Pomodoro for SNOWSKY DISC
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout app source
+        uses: actions/checkout@v4
+        with:
+          path: app-source
+
+      - name: Clone official SDK
+        run: git clone --depth 1 https://github.com/GoldMinerFangFish/snowsky_disc_third_party_application.git sdk
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y make
+
+      - name: Copy pomodoro into SDK examples
+        run: cp -a app-source/pomodoro sdk/examples/pomodoro
+
+      - name: Build package
+        run: make -C sdk/examples/pomodoro clean package
+
+      - name: Verify artifacts
+        run: |
+          set -eu
+          PKG="sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0"
+          for file in pomodoro_v1_0 libdisc_hw.so.1 app.json; do
+            test -f "$PKG/$file" || { echo "Missing: $PKG/$file" >&2; exit 1; }
+          done
+          test -x "$PKG/pomodoro_v1_0" || { echo "Not executable: $PKG/pomodoro_v1_0" >&2; exit 1; }
+          file sdk/examples/pomodoro/build/pomodoro_v1_0
+          cat "$PKG/app.json"
+
+      - name: Upload TF card package
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomodoro_v1_0_tfcard
+          path: sdk/examples/pomodoro/build/tfcard/apps/
+          if-no-files-found: error
