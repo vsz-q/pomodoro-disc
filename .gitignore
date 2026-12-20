@@ -1,3 +1,7 @@
 .workbuddy/
 pomodoro/build/
 *.tar.gz
+
+# 编译产物与安装包放在 GitHub Releases，不进源码仓库
+pomodoro_final/
+*.zip
