@@ -4,7 +4,7 @@
 
 > 本项目基于 [GoldMinerFangFish/snowsky_disc_third_party_application](https://github.com/GoldMinerFangFish/snowsky_disc_third_party_application) 提供的第三方应用 SDK 开发。
 
-## 功能（v1.4.0）
+## 功能（v1.4.5）
 
 - **更多页**：主界面「更多」分为「设置 / 记录」两个 tab：设置含时长、语言、配色；记录显示最近专注并可导出。
 - **语言可切换**：「更多」页一键切换中文 / English，选择保存在 `/usr/data/fiio/pomodoro.conf`，重启保留。默认中文。
@@ -13,6 +13,7 @@
 - **4 套配色**：番茄红 / 森林绿 / 海洋蓝 / 紫罗兰，点击「配色」按钮循环切换。
 - **专注记录**：每次完成专注自动写入 `records.csv`，「记录」tab 显示最近 5 条，并可一键导出到 TF 卡。
 - **可调时长**：「更多」页用 `−` / `+` 调整专注、短休、长休时长（1–180 分钟）。
+- **作者信息**：关于行显示 `v1.4.5 by qfc`
 - **标准番茄工作法**：默认专注 25 分钟、短休 5 分钟、长休 15 分钟，每完成 4 轮进入长休。
 - **合成提示音**：进程内生成 880 / 1109 / 1319 Hz 三音，走 DAC 的 `hw:0,3`，无需外部音频文件。
 - **实体按键**：播放键启停（更多页中返回）、音量键调 DAC 衰减、电源键熄屏/亮屏（计时继续）。
@@ -20,7 +21,7 @@
 
 ## 快速开始（安装到设备）
 
-1. 到 [Releases](../../releases) 下载最新版的 `pomodoro_v1.4_TFcard.zip`。
+1. 到 [Releases](../../releases) 下载最新版的 `pomodoro_v1.4.5_TFcard.zip`。
 2. 解压后把整个 `pomodoro_v1_0/` 文件夹复制到 TF 卡根目录的 `apps/` 下，即：
 
    ```text
