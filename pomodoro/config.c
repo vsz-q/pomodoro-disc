@@ -118,34 +118,34 @@ bool records_export(void)
     /* 导出为带 UTF-8 BOM 的 CSV，中文表头、可读日期，Excel 直接打开不乱码 */
     const char *src = RECORD_PATH;
     const char *dst = "/tmp/sdcard/apps/pomodoro_v1_0/focus_report.csv";
-    FILE *fi = fopen(src, "r");
-    if (!fi)
-        return false;
+    FILE *fi = fopen(src, "r"); /* 不存在时视为无记录，仍导出空表 */
     FILE *fo = fopen(dst, "w");
     if (!fo) {
-        fclose(fi);
+        if (fi) fclose(fi);
         return false;
     }
     fwrite("\xEF\xBB\xBF", 1, 3, fo); /* UTF-8 BOM */
     fputs("日期,时间,专注分钟\n", fo);
 
-    char line[128];
-    if (fgets(line, sizeof(line), fi)) { /* 跳过原表头 */
-        /* noop */
+    if (fi) {
+        char line[128];
+        if (fgets(line, sizeof(line), fi)) { /* 跳过原表头 */
+            /* noop */
+        }
+        while (fgets(line, sizeof(line), fi)) {
+            long long when;
+            unsigned int minutes;
+            if (sscanf(line, "%lld,%u", &when, &minutes) != 2)
+                continue;
+            time_t t = (time_t)when;
+            struct tm tm;
+            localtime_r(&t, &tm);
+            fprintf(fo, "%04d-%02d-%02d,%02d:%02d,%u\n",
+                    tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                    tm.tm_hour, tm.tm_min, minutes);
+        }
+        fclose(fi);
     }
-    while (fgets(line, sizeof(line), fi)) {
-        long long when;
-        unsigned int minutes;
-        if (sscanf(line, "%lld,%u", &when, &minutes) != 2)
-            continue;
-        time_t t = (time_t)when;
-        struct tm tm;
-        localtime_r(&t, &tm);
-        fprintf(fo, "%04d-%02d-%02d,%02d:%02d,%u\n",
-                tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-                tm.tm_hour, tm.tm_min, minutes);
-    }
-    fclose(fi);
     fclose(fo);
     return true;
 }
