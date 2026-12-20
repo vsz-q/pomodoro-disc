@@ -35,7 +35,7 @@ LDFLAGS += -no-pie -Wl,--dynamic-linker=$(DYNAMIC_LINKER)
 
 TARGET := build/pomodoro_v1_0
 PACKAGE_DIR := build/tfcard/apps/pomodoro_v1_0
-OBJECTS := build/main.o build/audio.o build/fbdev.o build/evdev.o
+OBJECTS := build/main.o build/audio.o build/config.o build/fbdev.o build/evdev.o
 
 DISC_HW_LIB := $(DISC_HW)/lib/libdisc_hw.so.1
 TINYALSA_LIB := $(TINYALSA)/lib/libtinyalsa.so
