@@ -400,6 +400,7 @@ static void anim_event(lv_event_t *event)
 /* 更多页手势：左右滑动退出 */
 static void more_gesture_event(lv_event_t *event)
 {
+    (void)event;
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_get_act());
     if (dir == LV_DIR_LEFT || dir == LV_DIR_RIGHT)
         show_panel_more(false);
