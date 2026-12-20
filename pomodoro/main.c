@@ -498,32 +498,32 @@ static void create_ui(void)
     lv_label_set_text(mtitle, tr("更多", "MORE"));
     lv_obj_set_style_text_color(mtitle, lv_color_hex(COLOR_ACCENT), 0);
     apply_font(mtitle, false);
-    lv_obj_align(mtitle, LV_ALIGN_TOP_MID, 0, 34);
+    lv_obj_align(mtitle, LV_ALIGN_TOP_MID, 0, 20);
 
     /* 两个 tab 按钮 */
     lv_obj_t *tab_set = make_button(more_panel, tr("设置", "Settings"),
                                     120, 34,
                                     more_tab == 0 ? COLOR_ACCENT : COLOR_CARD,
                                     tab_event, (void *)(intptr_t)0);
-    lv_obj_align(tab_set, LV_ALIGN_TOP_MID, -62, 72);
+    lv_obj_align(tab_set, LV_ALIGN_TOP_MID, -62, 70);
     lv_obj_t *tab_rec = make_button(more_panel, tr("记录", "Records"),
                                     120, 34,
                                     more_tab == 1 ? COLOR_ACCENT : COLOR_CARD,
                                     tab_event, (void *)(intptr_t)1);
-    lv_obj_align(tab_rec, LV_ALIGN_TOP_MID, 62, 72);
+    lv_obj_align(tab_rec, LV_ALIGN_TOP_MID, 62, 70);
 
     if (more_tab == 0) {
         lv_obj_t *dur_title = lv_label_create(more_panel);
         lv_label_set_text(dur_title, tr("时长（分钟）", "Duration (min)"));
         lv_obj_set_style_text_color(dur_title, lv_color_hex(COLOR_MUTED), 0);
         apply_font(dur_title, false);
-        lv_obj_align(dur_title, LV_ALIGN_TOP_MID, 0, 116);
+        lv_obj_align(dur_title, LV_ALIGN_TOP_MID, 0, 112);
 
         const char *dur_names[3] = {
             tr("专注", "FOCUS"), tr("短休", "SHORT"), tr("长休", "LONG")
         };
         for (int i = 0; i < 3; i++) {
-            lv_coord_t y = 140 + i * 38;
+            lv_coord_t y = 128 + i * 30;
             lv_obj_t *name = lv_label_create(more_panel);
             lv_label_set_text(name, dur_names[i]);
             lv_obj_set_style_text_color(name, lv_color_hex(COLOR_TEXT), 0);
@@ -546,16 +546,16 @@ static void create_ui(void)
             conf.lang == LANG_ZH ? tr("语言：中文", "Lang: ZH")
                                  : tr("语言：EN", "Lang: EN"),
             120, 36, COLOR_CARD, language_event, NULL);
-        lv_obj_align(lang_btn, LV_ALIGN_TOP_MID, -62, 254);
+        lv_obj_align(lang_btn, LV_ALIGN_TOP_MID, -62, 230);
         lv_obj_t *theme_btn = make_button(more_panel,
             tr("配色", "Theme"), 120, 36, COLOR_CARD, theme_event, NULL);
-        lv_obj_align(theme_btn, LV_ALIGN_TOP_MID, 62, 254);
+        lv_obj_align(theme_btn, LV_ALIGN_TOP_MID, 62, 230);
     } else {
         lv_obj_t *rec_title = lv_label_create(more_panel);
         lv_label_set_text(rec_title, tr("最近专注记录", "Recent focus"));
         lv_obj_set_style_text_color(rec_title, lv_color_hex(COLOR_MUTED), 0);
         apply_font(rec_title, false);
-        lv_obj_align(rec_title, LV_ALIGN_TOP_MID, 0, 116);
+        lv_obj_align(rec_title, LV_ALIGN_TOP_MID, 0, 112);
 
         focus_record recs[5];
         int n = records_load(recs, 5);
@@ -581,12 +581,12 @@ static void create_ui(void)
         lv_label_set_text(rec_label, recbuf);
         lv_obj_set_style_text_color(rec_label, lv_color_hex(COLOR_TEXT), 0);
         apply_font(rec_label, false);
-        lv_obj_align(rec_label, LV_ALIGN_TOP_MID, 0, 142);
+        lv_obj_align(rec_label, LV_ALIGN_TOP_MID, 0, 134);
 
         lv_obj_t *export_btn = make_button(more_panel,
             tr("导出记录到TF卡", "Export to TF card"),
             210, 42, COLOR_ACCENT, export_event, NULL);
-        lv_obj_align(export_btn, LV_ALIGN_TOP_MID, 0, 226);
+        lv_obj_align(export_btn, LV_ALIGN_TOP_MID, 0, 210);
     }
 
     /* 版本 + 作者（居中偏下，圆屏安全区） */
@@ -596,12 +596,12 @@ static void create_ui(void)
     lv_label_set_text(about, about_buf);
     lv_obj_set_style_text_color(about, lv_color_hex(COLOR_MUTED), 0);
     lv_obj_set_style_text_font(about, &lv_font_montserrat_14, 0);
-    lv_obj_align(about, LV_ALIGN_BOTTOM_MID, 0, 48);
+    lv_obj_align(about, LV_ALIGN_TOP_MID, 0, 42);
 
     /* 返回按钮：底部中间，圆屏安全区内，清晰可点 */
     lv_obj_t *back = make_button(more_panel, tr("返回", "BACK"),
                                  100, 38, COLOR_ACCENT2, settings_back_event, NULL);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, 4);
+    lv_obj_align(back, LV_ALIGN_TOP_MID, 0, 274);
 
 
     show_settings = false;
