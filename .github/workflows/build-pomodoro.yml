@@ -29,7 +29,15 @@ jobs:
         run: cp -a app-source/pomodoro sdk/examples/pomodoro
 
       - name: Build package
-        run: make -C sdk/examples/pomodoro clean package
+        run: |
+          set -o pipefail
+          if ! make -C sdk/examples/pomodoro clean package 2>&1 | tee /tmp/pomodoro-build.log; then
+            echo "===== ERROR LINES ====="
+            grep -iE 'error|no rule|not found|undefined|cannot|fatal|missing|stop' /tmp/pomodoro-build.log | head -60 | sed 's/^/::error::/' || true
+            echo "===== FULL LOG (last 60) ====="
+            tail -60 /tmp/pomodoro-build.log | sed 's/^/::notice::/' || true
+            exit 1
+          fi
 
       - name: Verify artifacts
         run: |
