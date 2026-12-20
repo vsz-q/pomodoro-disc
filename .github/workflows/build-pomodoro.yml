@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout app source
@@ -22,22 +22,35 @@ jobs:
       - name: Clone official SDK
         run: git clone --depth 1 https://github.com/GoldMinerFangFish/snowsky_disc_third_party_application.git sdk
 
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y make
-
       - name: Copy pomodoro into SDK examples
         run: cp -a app-source/pomodoro sdk/examples/pomodoro
 
-      - name: Build package
+      # SDK 自带工具链来自 Debian buster（glibc 2.28），cc1 需要 libisl.so.19 等
+      # 老库。Ubuntu 22.04 没有这些版本，所以用官方推荐的 debian:buster 容器编译。
+      - name: Build package in Debian buster container
         run: |
           set -o pipefail
-          if ! make -C sdk/examples/pomodoro clean package 2>&1 | tee /tmp/pomodoro-build.log; then
-            echo "===== ERROR LINES ====="
-            grep -iE 'error|no rule|not found|undefined|cannot|fatal|missing|stop' /tmp/pomodoro-build.log | head -60 | sed 's/^/::error::/' || true
-            echo "===== FULL LOG (last 60) ====="
-            tail -60 /tmp/pomodoro-build.log | sed 's/^/::notice::/' || true
-            exit 1
-          fi
+          docker run --rm -v "$PWD:/work" -w /work \
+            debian:buster bash -c '
+              set -e
+              printf "deb [trusted=yes] http://archive.debian.org/debian buster main\n" > /etc/apt/sources.list
+              printf "Acquire::Check-Valid-Until \"false\";\n" > /etc/apt/apt.conf.d/99no-check
+              apt-get update
+              apt-get install -y make
+              make -C sdk/examples/pomodoro clean package
+            ' 2>&1 | tee /tmp/pomodoro-build.log || {
+              echo "===== ERROR LINES ====="
+              grep -iE 'error|no rule|not found|undefined|cannot|fatal|missing|stop' /tmp/pomodoro-build.log | head -80 | sed 's/^/::error::/' || true
+              echo "===== FULL LOG (last 80) ====="
+              tail -80 /tmp/pomodoro-build.log | sed 's/^/::notice::/' || true
+              exit 1
+            }
+
+      - name: Fix artifact permissions
+        run: |
+          chmod 0755 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/pomodoro_v1_0 || true
+          chmod 0644 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/libdisc_hw.so.1 || true
+          chmod 0644 sdk/examples/pomodoro/build/tfcard/apps/pomodoro_v1_0/app.json || true
 
       - name: Verify artifacts
         run: |
