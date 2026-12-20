@@ -513,9 +513,7 @@ static void create_ui(void)
 
     /* 标题（下移，避开圆屏顶部裁切区） */
     lv_obj_t *mtitle = lv_label_create(more_panel);
-    char title_buf[48];
-    snprintf(title_buf, sizeof(title_buf), "%s v%s", tr("更多", "MORE"), POMODORO_VERSION);
-    lv_label_set_text(mtitle, title_buf);
+    lv_label_set_text(mtitle, tr("更多", "MORE"));
     lv_obj_set_style_text_color(mtitle, lv_color_hex(COLOR_ACCENT), 0);
     apply_font(mtitle, false);
     lv_obj_align(mtitle, LV_ALIGN_TOP_MID, 0, 8);
@@ -617,9 +615,11 @@ static void create_ui(void)
 
     /* 版本 + 作者（居中偏下，圆屏安全区） */
     lv_obj_t *about = lv_label_create(more_panel);
-    lv_label_set_text(about, "by qfc");
+    char about_buf[64];
+    snprintf(about_buf, sizeof(about_buf), "v%s by qfc", POMODORO_VERSION);
+    lv_label_set_text(about, about_buf);
     lv_obj_set_style_text_color(about, lv_color_hex(COLOR_MUTED), 0);
-    apply_font(about, false);
+    lv_obj_set_style_text_font(about, &lv_font_montserrat_14, 0);
     lv_obj_align(about, LV_ALIGN_TOP_MID, 0, 30);
 
     /* 返回按钮：底部中间，圆屏安全区内，和动画按钮留出间距 */
